@@ -13,7 +13,7 @@ jobs:
       - name: Checkout Repo
         uses: actions/checkout@v2
 
-     
+
       - name: Setup Node
         uses: actions/setup-node@v2
         with:
@@ -42,13 +42,13 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install
-      
+
       - name: Build
         run: pnpm build
 
-      - name: Add npm token
-        run: echo "//registry.npmjs.org/:_authToken=${{secrets.NPM_TOKEN}}" > .npmrc
+      # - name: Add npm token
+      #   run: echo "//registry.npmjs.org/:_authToken=${{secrets.NPM_TOKEN}}" > .npmrc
 
-      - name: Publish
-        run: pnpm publish --access public --no-git-checks
+      # - name: Publish
+      #   run: pnpm publish --access public --no-git-checks
 

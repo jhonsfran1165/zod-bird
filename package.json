@@ -1,6 +1,6 @@
 {
-  "name": "@chronark/zod-bird",
-  "version": "dev",
+  "name": "@jhonsfran/zod-bird",
+  "version": "1.0.1",
   "description": "",
   "main": "dist/index.js",
   "module": "dist/index.mjs",
@@ -9,6 +9,9 @@
     "test": "node --loader=tsx --test ./**/*.test.ts ",
     "build": "tsup",
     "fmt": "pnpm biome format . --write && pnpm biome check . --apply-unsafe "
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "keywords": [],
   "author": "Andreas Thomas",

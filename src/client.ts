@@ -40,28 +40,73 @@ export class Tinybird {
       next?: {
         revalidate?: number;
       };
-    },
+      /**
+       * Timeout in milliseconds for each request attempt.
+       * @default 10000
+       */
+      timeout?: number;
+      /**
+       * Number of retries for each request attempt.
+       * @default 10
+       */
+      retries?: number;
+    }
   ): Promise<unknown> {
-    for (let i = 0; i < 10; i++) {
-      const res = await fetch(url, opts);
-      if (res.ok) {
-        return res.json();
-      }
+    const { timeout = 10000, retries = 10, ...fetchOpts } = opts;
 
-      if (res.status === 429 || res.status >= 500) {
-        await new Promise((r) => setTimeout(r, 1000 + i ** 2 * 50));
-        continue;
-      }
+    for (let i = 0; i < retries; i++) {
+      // Create a new controller and timeout for each attempt
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), timeout);
 
-      if (res.status === 403) {
-        throw new Error("Unauthorized");
-      }
+      try {
+        const res = await fetch(url, {
+          ...fetchOpts,
+          signal: controller.signal,
+        });
 
-      if (!res.ok) {
-        const error = (await res.json()) as PipeErrorResponse;
-        throw new Error(error.error);
+        // If we get a successful response, we're done.
+        if (res.ok) {
+          return await res.json();
+        }
+
+        // Handle non-retryable errors by throwing immediately.
+        if (res.status === 403) {
+          throw new Error("Unauthorized");
+        }
+        if (res.status >= 400 && res.status < 500 && res.status !== 429) {
+          const error = (await res.json()) as PipeErrorResponse;
+          throw new Error(error.error);
+        }
+
+        // For retryable errors (429, 5xx), wait and continue the loop.
+        if (res.status === 429 || res.status >= 500) {
+          await new Promise((r) => setTimeout(r, 1000 + i ** 2 * 50));
+        }
+      } catch (error) {
+        // If the error is a timeout, throw a specific message.
+        if (error instanceof Error && error.name === "AbortError") {
+          // If we've exhausted retries, throw the timeout error.
+          if (i === retries - 1) {
+            throw new Error(
+              `Tinybird request ${url.toString()} timed out after ${timeout}ms on the final attempt. Please check your network connection and try again.`,
+            );
+          }
+          // Otherwise, we can just let it retry.
+          await new Promise((r) => setTimeout(r, 1000 + i ** 2 * 50));
+          continue;
+        }
+        // Re-throw other unexpected errors (e.g., network connection failed)
+        throw error;
+      } finally {
+        // CRITICAL: Always clear the timeout for the current attempt
+        // to prevent memory leaks.
+        clearTimeout(timeoutId);
       }
     }
+
+    // This is reached only if all 10 retries fail with a retryable status.
+    throw new Error(`Tinybird request ${url.toString()} failed after ${retries} retries`);
   }
 
   public buildPipe<TParameters extends z.ZodSchema<any>, TData extends z.ZodSchema<any>>(req: {
@@ -70,12 +115,25 @@ export class Tinybird {
     data: TData;
     opts?: {
       cache?: RequestCache;
+      /**
+       * Nextjs specific options
+       */
       next?: {
         /**
          * Number of seconds to revalidate the cache (nextjs specific)
          */
         revalidate?: number;
       };
+      /**
+       * Timeout in milliseconds for each request attempt.
+       * @default 10000
+       */
+      timeout?: number;
+      /**
+       * Number of retries for each request attempt.
+       * @default 10
+       */
+      retries?: number;
     };
   }): (
     params: z.input<TParameters>,
