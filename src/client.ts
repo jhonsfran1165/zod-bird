@@ -75,8 +75,15 @@ export class Tinybird {
           throw new Error("Unauthorized");
         }
         if (res.status >= 400 && res.status < 500 && res.status !== 429) {
-          const error = (await res.json()) as PipeErrorResponse;
-          throw new Error(error.error);
+          // First try to get the response as text to preserve the full error message
+          const responseText = await res.text();
+          try {
+            const error = JSON.parse(responseText) as PipeErrorResponse;
+            throw new Error(error.error);
+          } catch {
+            // If we can't parse the JSON response, include the raw response text
+            throw new Error(`HTTP ${res.status}: ${responseText}`);
+          }
         }
 
         // For retryable errors (429, 5xx), wait and continue the loop.
@@ -215,7 +222,9 @@ export class Tinybird {
         body,
         headers: { Authorization: `Bearer ${this.token}`, "Content-Type": "application/json" },
       }).catch((err) => {
-        throw new Error(`Unable to ingest to ${req.datasource}: ${err.message}`);
+        // Provide more detailed error information
+        const errorDetails = err instanceof Error ? err.message : String(err);
+        throw new Error(`Unable to ingest to ${req.datasource}: ${errorDetails}`);
       });
 
       const validatedResponse = eventIngestReponseData.safeParse(res);
